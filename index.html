@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Penilaian Santri</title>
+  <style>
+    :root {
+      --bg: #f4f6f9; --card: #fff; --text: #1f2937; --muted: #6b7280;
+      --primary: #1d4ed8; --primary-dark: #1e40af; --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 14px; }
+    .container { max-width: 920px; margin: 0 auto; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.04); }
+    h1 { font-size: 1.25rem; margin: 0 0 4px; }
+    h2 { font-size: 1.05rem; margin: 0 0 12px; }
+    .muted { color: var(--muted); font-size: .85rem; }
+    label { display: block; font-size: .82rem; font-weight: 600; margin-bottom: 5px; }
+    input, select, button { width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid #d1d5db; font-size: .92rem; }
+    .field { margin-bottom: 12px; position: relative; }
+    .dropdown-list {
+      position: absolute; top: 100%; left: 0; right: 0; background: #fff;
+      border: 1px solid #cbd5e1; border-radius: 10px; max-height: 220px;
+      overflow-y: auto; z-index: 30; display: none; box-shadow: 0 10px 25px rgba(0,0,0,.12);
+    }
+    .dropdown-item { padding: 10px 12px; cursor: pointer; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; }
+    .dropdown-item:hover { background: #eff6ff; }
+    .btn-primary { background: var(--primary); color: #fff; border: none; font-weight: 700; cursor: pointer; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-sm { width: auto; padding: 5px 10px; font-size: .8rem; cursor: pointer; }
+    .btn-danger { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: #f8fafc; font-weight: 700; }
+    .num { text-align: center; width: 82px; }
+    .nilai-input { width: 78px; text-align: center; padding: 7px 6px; font-variant-numeric: tabular-nums; }
+    .mapel-bar, .kelas-filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .chip-btn { width: auto; padding: 7px 13px; border-radius: 999px; background: #f3f4f6; color: var(--text); font-weight: 600; font-size: .84rem; cursor: pointer; }
+    .chip-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .rinci-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; margin: 6px 0 10px; }
+    .rinci-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dashed #cbd5e1; font-size: .84rem; }
+    .rinci-row:last-child { border-bottom: none; }
+    .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #111827; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: .88rem; z-index: 99; display: none; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 60; }
+    .modal { background: #fff; border-radius: 14px; padding: 16px; width: 100%; max-width: 400px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Penilaian Santri (Minat, PR, Tugas)</h1>
+      <div class="muted">Skala otomatis 1–10 (ketik 75 → 7.50, 753 → 7.53) • Auto-update di tanggal & mapel yang sama</div>
+    </div>
+
+    <div class="card">
+      <h2>Form Input Nilai</h2>
+      <div class="field">
+        <label for="tanggal">Tanggal</label>
+        <input type="date" id="tanggal" />
+      </div>
+
+      <div class="field">
+        <label for="mapelSearch">Pelajaran & Kelas (ketik nama mapel, misal: aqidah)</label>
+        <input type="text" id="mapelSearch" placeholder="Cari Aqidah 1 MI, Aqidah 5 MI..." autocomplete="off" />
+        <div id="mapelDropdown" class="dropdown-list"></div>
+      </div>
+
+      <div id="selectedMapelInfo" class="muted" style="margin-bottom:10px;">Belum ada mapel & kelas dipilih.</div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:42px;"><input type="checkbox" id="checkAll" checked onchange="toggleAllSantri(this.checked)" /></th>
+              <th>Nama Santri</th>
+              <th class="num">Minat</th>
+              <th class="num">PR</th>
+              <th class="num">Tugas</th>
+            </tr>
+          </thead>
+          <tbody id="inputSantriBody">
+            <tr><td colspan="5" class="muted">Pilih pelajaran & kelas terlebih dahulu.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="margin-top:12px;">
+        <button type="button" class="btn-primary" id="btnSimpan" onclick="submitNilai()">Simpan Nilai</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Rekap Rata-Rata per Mata Pelajaran</h2>
+      <div id="mapelBar" class="mapel-bar"></div>
+      <div id="kelasFilterBar" class="kelas-filter"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Nama Santri</th>
+              <th>Kelas</th>
+              <th class="num">Minat</th>
+              <th class="num">PR</th>
+              <th class="num">Tugas</th>
+              <th class="num">Rata2</th>
+              <th class="num">n</th>
+              <th>Rinci</th>
+            </tr>
+          </thead>
+          <tbody id="rekapBody">
+            <tr><td colspan="8" class="muted">Pilih singkatan mapel di atas.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL EDIT RINCIAN -->
+  <div id="editModal" class="modal-backdrop">
+    <div class="modal">
+      <h2>Edit Nilai</h2>
+      <div id="editInfo" class="muted" style="margin-bottom:10px;"></div>
+      <input type="hidden" id="editId" />
+      <div class="field"><label>Minat</label><input type="text" class="nilai-input" style="width:100%;text-align:left;" id="editMinat" onblur="formatNilaiInput(this)" /></div>
+      <div class="field"><label>PR</label><input type="text" class="nilai-input" style="width:100%;text-align:left;" id="editPr" onblur="formatNilaiInput(this)" /></div>
+      <div class="field"><label>Tugas</label><input type="text" class="nilai-input" style="width:100%;text-align:left;" id="editTugas" onblur="formatNilaiInput(this)" /></div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn-primary" onclick="saveEdit()">Simpan</button>
+        <button type="button" onclick="closeEditModal()">Batal</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzs5bqJmSfXbROmo7R4hWRM1NXbIQ7gLwX_xJ0Ltz3PHCu5kITgTBZfPVgxkh7FVvAm/exec';
+
+    let santriAll = [];
+    let mappings = [];
+    let singkatanList = [];
+    let selectedMapping = null;
+    let activeSingkatan = '';
+    let activeKelasFilter = '';
+    let rekapRows = [];
+    let openRinciKey = '';
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(window._t);
+      window._t = setTimeout(() => el.style.display = 'none', 2800);
+    }
+
+    // Auto-desimal skala 1-10: 7 -> 7.00, 75 -> 7.50, 753 -> 7.53, 100 -> 10.00
+    function formatNilaiInput(input) {
+      const raw = input.value.replace(/[^0-9]/g, '');
+      if (!raw) { input.value = ''; return; }
+      let num;
+      if (raw.length === 1) num = Number(raw);
+      else if (raw.length === 2) num = Number(raw) / 10;
+      else num = Number(raw.slice(0, 1) + '.' + raw.slice(1, 3));
+      if (raw === '100' || raw === '10') num = 10;
+      num = Math.min(10, Math.max(0, num));
+      input.value = num.toFixed(2);
+    }
+
+    async function initApp() {
+      document.getElementById('tanggal').value = new Date().toISOString().slice(0, 10);
+      setupMapelDropdown();
+
+      try {
+        const res = await fetch(`${API_URL}?action=init`);
+        const json = await res.json();
+        if (json.status === 'ok') {
+          santriAll = json.santri || [];
+          mappings = json.mappings || [];
+          singkatanList = json.singkatanList || [];
+          renderMapelBar();
+        }
+      } catch (e) {
+        showToast('Gagal memuat data awal.');
+      }
+    }
+
+    function setupMapelDropdown() {
+      const input = document.getElementById('mapelSearch');
+      const list = document.getElementById('mapelDropdown');
+
+      function showMatches(q) {
+        const matches = mappings.filter(m =>
+          !q || m.label.toLowerCase().includes(q) || m.singkatan.toLowerCase().includes(q) || m.kelas.toLowerCase().includes(q)
+        );
+        list.innerHTML = matches.length
+          ? matches.map(m => `
+              <div class="dropdown-item" onclick='selectMapping(${JSON.stringify(m)})'>
+                <span><strong>${m.label}</strong></span>
+                <span class="muted">${m.singkatan} • ${m.kelas}</span>
+              </div>
+            `).join('')
+          : '<div class="dropdown-item"><span class="muted">Tidak ada mapel cocok</span></div>';
+        list.style.display = 'block';
+      }
+
+      input.addEventListener('focus', () => showMatches(input.value.trim().toLowerCase()));
+      input.addEventListener('input', () => showMatches(input.value.trim().toLowerCase()));
+      document.addEventListener('click', e => {
+        if (!e.target.closest('.field')) list.style.display = 'none';
+      });
+    }
+
+    function selectMapping(m) {
+      selectedMapping = m;
+      document.getElementById('mapelSearch').value = m.label;
+      document.getElementById('mapelDropdown').style.display = 'none';
+      document.getElementById('selectedMapelInfo').textContent = `Terpilih: ${m.label} (${m.kodeMapel})`;
+
+      const santriKelas = santriAll
+        .filter(s => s.kelas === m.kelas)
+        .sort((a, b) => a.nama.localeCompare(b.nama));
+
+      const tbody = document.getElementById('inputSantriBody');
+      if (!santriKelas.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="muted">Tidak ada santri di kelas ini pada Master_Santri.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = santriKelas.map(s => `
+        <tr data-nis="${s.nis}" data-nama="${s.nama}">
+          <td><input type="checkbox" class="row-check" checked /></td>
+          <td><strong>${s.nama}</strong> <span class="muted">(${s.nis})</span></td>
+          <td class="num"><input type="text" inputmode="numeric" class="nilai-input col-minat" placeholder="0.00" onblur="formatNilaiInput(this)" /></td>
+          <td class="num"><input type="text" inputmode="numeric" class="nilai-input col-pr" placeholder="0.00" onblur="formatNilaiInput(this)" /></td>
+          <td class="num"><input type="text" inputmode="numeric" class="nilai-input col-tugas" placeholder="0.00" onblur="formatNilaiInput(this)" /></td>
+        </tr>
+      `).join('');
+    }
+
+    function toggleAllSantri(checked) {
+      document.querySelectorAll('.row-check').forEach(cb => cb.checked = checked);
+    }
+
+    async function submitNilai() {
+      if (!selectedMapping) return showToast('Pilih pelajaran & kelas dulu.');
+      const tanggal = document.getElementById('tanggal').value;
+      const items = [];
+
+      document.querySelectorAll('#inputSantriBody tr[data-nis]').forEach(tr => {
+        const checked = tr.querySelector('.row-check').checked;
+        if (!checked) return;
+        const minat = tr.querySelector('.col-minat').value.trim();
+        const pr = tr.querySelector('.col-pr').value.trim();
+        const tugas = tr.querySelector('.col-tugas').value.trim();
+        if (!minat && !pr && !tugas) return;
+
+        items.push({
+          nis: tr.dataset.nis,
+          nama: tr.dataset.nama,
+          minat: minat ? Number(minat) : '',
+          pr: pr ? Number(pr) : '',
+          tugas: tugas ? Number(tugas) : ''
+        });
+      });
+
+      if (!items.length) return showToast('Isi minimal satu nilai santri.');
+
+      const btn = document.getElementById('btnSimpan');
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'saveBatch',
+            data: {
+              tanggal,
+              kodeMapel: selectedMapping.kodeMapel,
+              singkatan: selectedMapping.singkatan,
+              mapel: selectedMapping.mapel,
+              kelas: selectedMapping.kelas,
+              items
+            }
+          })
+        });
+        const json = await res.json();
+        showToast(json.message || 'Tersimpan');
+        if (activeSingkatan) await loadRekap();
+      } catch (e) {
+        showToast('Gagal menyimpan nilai.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Simpan Nilai';
+      }
+    }
+
+    function renderMapelBar() {
+      const bar = document.getElementById('mapelBar');
+      bar.innerHTML = singkatanList.map(s => `
+        <button type="button" class="chip-btn ${s === activeSingkatan ? 'active' : ''}" onclick="selectSingkatan('${s}')">${s}</button>
+      `).join('');
+    }
+
+    async function selectSingkatan(s) {
+      activeSingkatan = s;
+      activeKelasFilter = '';
+      openRinciKey = '';
+      renderMapelBar();
+      await loadRekap();
+    }
+
+    async function loadRekap() {
+      if (!activeSingkatan) return;
+      const tbody = document.getElementById('rekapBody');
+      tbody.innerHTML = '<tr><td colspan="8" class="muted">Memuat rekap...</td></tr>';
+
+      try {
+        const url = `${API_URL}?action=rekap&singkatan=${encodeURIComponent(activeSingkatan)}&kelas=${encodeURIComponent(activeKelasFilter)}`;
+        const res = await fetch(url);
+        const json = await res.json();
+        rekapRows = json.data || [];
+        renderKelasFilter(json.kelasList || []);
+        renderRekapTable();
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="8" class="muted">Gagal memuat rekap.</td></tr>';
+      }
+    }
+
+    function renderKelasFilter(kelasList) {
+      const bar = document.getElementById('kelasFilterBar');
+      if (!kelasList.length) { bar.innerHTML = ''; return; }
+      bar.innerHTML =
+        `<button type="button" class="chip-btn ${activeKelasFilter === '' ? 'active' : ''}" onclick="setKelasFilter('')">Semua Kelas</button>` +
+        kelasList.map(k => `
+          <button type="button" class="chip-btn ${k === activeKelasFilter ? 'active' : ''}" onclick="setKelasFilter('${k}')">${k}</button>
+        `).join('');
+    }
+
+    async function setKelasFilter(k) {
+      activeKelasFilter = k;
+      await loadRekap();
+    }
+
+    function fmtAvg(v) { return (v === null || v === undefined) ? '-' : Number(v).toFixed(2); }
+
+    function renderRekapTable() {
+      const tbody = document.getElementById('rekapBody');
+      if (!rekapRows.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="muted">Belum ada nilai untuk mapel ini.</td></tr>';
+        return;
+      }
+
+      let html = '';
+      rekapRows.forEach(r => {
+        const key = `${r.nis}|${r.kelas}|${r.kodeMapel}`;
+        html += `
+          <tr>
+            <td><strong>${r.nama}</strong> <span class="muted">(${r.nis})</span></td>
+            <td>${r.kelas}</td>
+            <td class="num">${fmtAvg(r.avgMinat)}</td>
+            <td class="num">${fmtAvg(r.avgPr)}</td>
+            <td class="num">${fmtAvg(r.avgTugas)}</td>
+            <td class="num"><strong>${fmtAvg(r.avgGabungan)}</strong></td>
+            <td class="num">${r.jumlahInput}</td>
+            <td><button type="button" class="btn-sm" onclick="toggleRinci('${key}')">Lihat Rinci</button></td>
+          </tr>
+        `;
+        if (openRinciKey === key) {
+          html += `
+            <tr>
+              <td colspan="8">
+                <div class="rinci-box">
+                  <div class="muted" style="margin-bottom:6px;">Riwayat Nilai — ${r.nama} (${r.mapel} ${r.kelas})</div>
+                  ${r.riwayat.map(rw => `
+                    <div class="rinci-row">
+                      <span><strong>${rw.tanggal}</strong> • Minat: ${fmtAvg(rw.minat)} | PR: ${fmtAvg(rw.pr)} | Tugas: ${fmtAvg(rw.tugas)}</span>
+                      <span style="display:flex;gap:6px;">
+                        <button type="button" class="btn-sm" onclick='openEditModal(${JSON.stringify({ ...rw, nama: r.nama })})'>Edit</button>
+                        <button type="button" class="btn-sm btn-danger" onclick="deleteNilai('${rw.id}')">Hapus</button>
+                      </span>
+                    </div>
+                  `).join('')}
+                </div>
+              </td>
+            </tr>
+          `;
+        }
+      });
+      tbody.innerHTML = html;
+    }
+
+    function toggleRinci(key) {
+      openRinciKey = (openRinciKey === key) ? '' : key;
+      renderRekapTable();
+    }
+
+    function openEditModal(rw) {
+      document.getElementById('editId').value = rw.id;
+      document.getElementById('editInfo').textContent = `${rw.nama} • ${rw.tanggal} (${rw.mapel} ${rw.kelas})`;
+      document.getElementById('editMinat').value = rw.minat === null ? '' : Number(rw.minat).toFixed(2);
+      document.getElementById('editPr').value = rw.pr === null ? '' : Number(rw.pr).toFixed(2);
+      document.getElementById('editTugas').value = rw.tugas === null ? '' : Number(rw.tugas).toFixed(2);
+      document.getElementById('editModal').style.display = 'flex';
+    }
+
+    function closeEditModal() {
+      document.getElementById('editModal').style.display = 'none';
+    }
+
+    async function saveEdit() {
+      const id = document.getElementById('editId').value;
+      const minat = document.getElementById('editMinat').value.trim();
+      const pr = document.getElementById('editPr').value.trim();
+      const tugas = document.getElementById('editTugas').value.trim();
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'update',
+            data: {
+              id,
+              minat: minat ? Number(minat) : '',
+              pr: pr ? Number(pr) : '',
+              tugas: tugas ? Number(tugas) : ''
+            }
+          })
+        });
+        const json = await res.json();
+        showToast(json.message || 'Diperbarui');
+        closeEditModal();
+        await loadRekap();
+      } catch (e) {
+        showToast('Gagal memperbarui nilai.');
+      }
+    }
+
+    async function deleteNilai(id) {
+      if (!confirm('Hapus riwayat nilai ini?')) return;
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'delete', id })
+        });
+        const json = await res.json();
+        showToast(json.message || 'Dihapus');
+        await loadRekap();
+      } catch (e) {
+        showToast('Gagal menghapus nilai.');
+      }
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
