@@ -24,7 +24,7 @@
       border: 1px solid #cbd5e1; border-radius: 10px; max-height: 220px;
       overflow-y: auto; z-index: 30; display: none; box-shadow: 0 10px 25px rgba(0,0,0,.12);
     }
-    .dropdown-item { padding: 10px 12px; cursor: pointer; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; }
+    .dropdown-item { padding: 10px 12px; cursor: pointer; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; gap: 8px; }
     .dropdown-item:hover { background: #eff6ff; }
     .btn-primary { background: var(--primary); color: #fff; border: none; font-weight: 700; cursor: pointer; }
     .btn-primary:hover { background: var(--primary-dark); }
@@ -141,12 +141,23 @@
 
     let santriAll = [];
     let mappings = [];
+    let mappingsByKode = {};
     let singkatanList = [];
     let selectedMapping = null;
     let activeSingkatan = '';
     let activeKelasFilter = '';
     let rekapRows = [];
     let openRinciKey = '';
+    let rinciStore = {};
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
 
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -179,6 +190,8 @@
         if (json.status === 'ok') {
           santriAll = json.santri || [];
           mappings = json.mappings || [];
+          mappingsByKode = {};
+          mappings.forEach(m => { mappingsByKode[String(m.kodeMapel)] = m; });
           singkatanList = json.singkatanList || [];
           renderMapelBar();
         }
@@ -197,12 +210,17 @@
         );
         list.innerHTML = matches.length
           ? matches.map(m => `
-              <div class="dropdown-item" onclick='selectMapping(${JSON.stringify(m)})'>
-                <span><strong>${m.label}</strong></span>
-                <span class="muted">${m.singkatan} • ${m.kelas}</span>
+              <div class="dropdown-item" data-kode="${escapeHtml(m.kodeMapel)}">
+                <span><strong>${escapeHtml(m.label)}</strong></span>
+                <span class="muted">${escapeHtml(m.singkatan)} • ${escapeHtml(m.kelas)}</span>
               </div>
             `).join('')
           : '<div class="dropdown-item"><span class="muted">Tidak ada mapel cocok</span></div>';
+
+        list.querySelectorAll('.dropdown-item[data-kode]').forEach(el => {
+          el.addEventListener('click', () => selectMappingByKode(el.dataset.kode));
+        });
+
         list.style.display = 'block';
       }
 
@@ -213,6 +231,11 @@
       });
     }
 
+    function selectMappingByKode(kode) {
+      const m = mappingsByKode[String(kode)];
+      if (m) selectMapping(m);
+    }
+
     function selectMapping(m) {
       selectedMapping = m;
       document.getElementById('mapelSearch').value = m.label;
@@ -221,7 +244,7 @@
 
       const santriKelas = santriAll
         .filter(s => s.kelas === m.kelas)
-        .sort((a, b) => a.nama.localeCompare(b.nama));
+        .sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
 
       const tbody = document.getElementById('inputSantriBody');
       if (!santriKelas.length) {
@@ -230,9 +253,9 @@
       }
 
       tbody.innerHTML = santriKelas.map(s => `
-        <tr data-nis="${s.nis}" data-nama="${s.nama}">
+        <tr data-nis="${escapeHtml(s.nis)}" data-nama="${escapeHtml(s.nama)}">
           <td><input type="checkbox" class="row-check" checked /></td>
-          <td><strong>${s.nama}</strong> <span class="muted">(${s.nis})</span></td>
+          <td><strong>${escapeHtml(s.nama)}</strong> <span class="muted">(${escapeHtml(s.nis)})</span></td>
           <td class="num"><input type="text" inputmode="numeric" class="nilai-input col-minat" placeholder="0.00" onblur="formatNilaiInput(this)" /></td>
           <td class="num"><input type="text" inputmode="numeric" class="nilai-input col-pr" placeholder="0.00" onblur="formatNilaiInput(this)" /></td>
           <td class="num"><input type="text" inputmode="numeric" class="nilai-input col-tugas" placeholder="0.00" onblur="formatNilaiInput(this)" /></td>
@@ -302,8 +325,12 @@
     function renderMapelBar() {
       const bar = document.getElementById('mapelBar');
       bar.innerHTML = singkatanList.map(s => `
-        <button type="button" class="chip-btn ${s === activeSingkatan ? 'active' : ''}" onclick="selectSingkatan('${s}')">${s}</button>
+        <button type="button" class="chip-btn ${s === activeSingkatan ? 'active' : ''}" data-singkatan="${escapeHtml(s)}">${escapeHtml(s)}</button>
       `).join('');
+
+      bar.querySelectorAll('.chip-btn[data-singkatan]').forEach(btn => {
+        btn.addEventListener('click', () => selectSingkatan(btn.dataset.singkatan));
+      });
     }
 
     async function selectSingkatan(s) {
@@ -335,10 +362,14 @@
       const bar = document.getElementById('kelasFilterBar');
       if (!kelasList.length) { bar.innerHTML = ''; return; }
       bar.innerHTML =
-        `<button type="button" class="chip-btn ${activeKelasFilter === '' ? 'active' : ''}" onclick="setKelasFilter('')">Semua Kelas</button>` +
+        `<button type="button" class="chip-btn ${activeKelasFilter === '' ? 'active' : ''}" data-kelas="">Semua Kelas</button>` +
         kelasList.map(k => `
-          <button type="button" class="chip-btn ${k === activeKelasFilter ? 'active' : ''}" onclick="setKelasFilter('${k}')">${k}</button>
+          <button type="button" class="chip-btn ${k === activeKelasFilter ? 'active' : ''}" data-kelas="${escapeHtml(k)}">${escapeHtml(k)}</button>
         `).join('');
+
+      bar.querySelectorAll('.chip-btn[data-kelas]').forEach(btn => {
+        btn.addEventListener('click', () => setKelasFilter(btn.dataset.kelas));
+      });
     }
 
     async function setKelasFilter(k) {
@@ -350,6 +381,8 @@
 
     function renderRekapTable() {
       const tbody = document.getElementById('rekapBody');
+      rinciStore = {};
+
       if (!rekapRows.length) {
         tbody.innerHTML = '<tr><td colspan="8" class="muted">Belum ada nilai untuk mapel ini.</td></tr>';
         return;
@@ -360,14 +393,14 @@
         const key = `${r.nis}|${r.kelas}|${r.kodeMapel}`;
         html += `
           <tr>
-            <td><strong>${r.nama}</strong> <span class="muted">(${r.nis})</span></td>
-            <td>${r.kelas}</td>
+            <td><strong>${escapeHtml(r.nama)}</strong> <span class="muted">(${escapeHtml(r.nis)})</span></td>
+            <td>${escapeHtml(r.kelas)}</td>
             <td class="num">${fmtAvg(r.avgMinat)}</td>
             <td class="num">${fmtAvg(r.avgPr)}</td>
             <td class="num">${fmtAvg(r.avgTugas)}</td>
             <td class="num"><strong>${fmtAvg(r.avgGabungan)}</strong></td>
             <td class="num">${r.jumlahInput}</td>
-            <td><button type="button" class="btn-sm" onclick="toggleRinci('${key}')">Lihat Rinci</button></td>
+            <td><button type="button" class="btn-sm btn-rinci" data-key="${escapeHtml(key)}">Lihat Rinci</button></td>
           </tr>
         `;
         if (openRinciKey === key) {
@@ -375,28 +408,47 @@
             <tr>
               <td colspan="8">
                 <div class="rinci-box">
-                  <div class="muted" style="margin-bottom:6px;">Riwayat Nilai — ${r.nama} (${r.mapel} ${r.kelas})</div>
-                  ${r.riwayat.map(rw => `
-                    <div class="rinci-row">
-                      <span><strong>${rw.tanggal}</strong> • Minat: ${fmtAvg(rw.minat)} | PR: ${fmtAvg(rw.pr)} | Tugas: ${fmtAvg(rw.tugas)}</span>
-                      <span style="display:flex;gap:6px;">
-                        <button type="button" class="btn-sm" onclick='openEditModal(${JSON.stringify({ ...rw, nama: r.nama })})'>Edit</button>
-                        <button type="button" class="btn-sm btn-danger" onclick="deleteNilai('${rw.id}')">Hapus</button>
-                      </span>
-                    </div>
-                  `).join('')}
+                  <div class="muted" style="margin-bottom:6px;">Riwayat Nilai — ${escapeHtml(r.nama)} (${escapeHtml(r.mapel)} ${escapeHtml(r.kelas)})</div>
+                  ${r.riwayat.map(rw => {
+                    rinciStore[String(rw.id)] = { ...rw, nama: r.nama };
+                    return `
+                      <div class="rinci-row">
+                        <span><strong>${escapeHtml(rw.tanggal)}</strong> • Minat: ${fmtAvg(rw.minat)} | PR: ${fmtAvg(rw.pr)} | Tugas: ${fmtAvg(rw.tugas)}</span>
+                        <span style="display:flex;gap:6px;">
+                          <button type="button" class="btn-sm btn-edit-nilai" data-id="${escapeHtml(rw.id)}">Edit</button>
+                          <button type="button" class="btn-sm btn-danger btn-del-nilai" data-id="${escapeHtml(rw.id)}">Hapus</button>
+                        </span>
+                      </div>
+                    `;
+                  }).join('')}
                 </div>
               </td>
             </tr>
           `;
         }
       });
+
       tbody.innerHTML = html;
+
+      tbody.querySelectorAll('.btn-rinci').forEach(btn => {
+        btn.addEventListener('click', () => toggleRinci(btn.dataset.key));
+      });
+      tbody.querySelectorAll('.btn-edit-nilai').forEach(btn => {
+        btn.addEventListener('click', () => openEditModalById(btn.dataset.id));
+      });
+      tbody.querySelectorAll('.btn-del-nilai').forEach(btn => {
+        btn.addEventListener('click', () => deleteNilai(btn.dataset.id));
+      });
     }
 
     function toggleRinci(key) {
       openRinciKey = (openRinciKey === key) ? '' : key;
       renderRekapTable();
+    }
+
+    function openEditModalById(id) {
+      const rw = rinciStore[String(id)];
+      if (rw) openEditModal(rw);
     }
 
     function openEditModal(rw) {
